@@ -1,7 +1,10 @@
 package com.rideshare.ride_service.entity;
 
+import com.rideshare.ride_service.enums.RideStatus;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDateTime;
 
@@ -17,7 +20,7 @@ public class Ride {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
      private String id;
       @Column(nullable = false)
-     private String rideId;
+     private String riderId;
     @Column(nullable = false)
      private String driverId;
     @Column(nullable = false)
@@ -32,11 +35,14 @@ public class Ride {
      private Double dropLongitude;
     @Column(nullable = false)
      private String dropAddress;
-
+     @Enumerated(EnumType.STRING)
+     @Column(nullable = false)
      private RideStatus status;
      private Double estimatedFare;
      private Double actualFare;
+     @CreationTimestamp
      private LocalDateTime createdAt;
+     @UpdateTimestamp
      private LocalDateTime updatedAt;
      private LocalDateTime startedAt;
      private LocalDateTime completedAt;
