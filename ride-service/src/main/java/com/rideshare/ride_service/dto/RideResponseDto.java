@@ -13,7 +13,6 @@ import java.time.LocalDateTime;
 @Builder
 public class RideResponseDto {
     private String id;
-    private String rideId;
     private String riderId;
     private String driverId;
 

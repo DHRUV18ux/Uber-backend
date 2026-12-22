@@ -12,5 +12,5 @@ public interface RideService{
      RideResponseDto startRide(String rideId);
      RideResponseDto completeRide(String rideId);
      RideResponseDto cancelRide(String rideId);
-
+     void  updateRideWithDriver(String rideId,String driverId);
 }
