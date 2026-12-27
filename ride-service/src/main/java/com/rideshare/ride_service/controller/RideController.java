@@ -38,8 +38,8 @@ public class RideController {
 
      //Driver Starts the ride
      @PutMapping("/{rideId}/start")
-    public ResponseEntity<RideResponseDto>startedRide(@PathVariable String rideId){
-         return new ResponseEntity<>(rideService.startRide(rideId),HttpStatus.OK);
+    public ResponseEntity<RideResponseDto>startedRide(@PathVariable String rideId,@RequestParam String otp){
+         return new ResponseEntity<>(rideService.startRide(rideId,otp),HttpStatus.OK);
     }
     @PutMapping("/{rideId}/complete")
     public ResponseEntity<RideResponseDto>completedRide(@PathVariable String rideId){

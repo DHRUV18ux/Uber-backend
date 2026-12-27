@@ -17,4 +17,9 @@ public class RideMatchedConsumer {
         log.info("Received ride.matched for ride {} driver {}", event.getRideId(), event.getDriverId());
         rideService.updateRideWithDriver(event.getRideId(), event.getDriverId());
     }
+    @KafkaListener(topics = "ride.no_driver", groupId = "ride-service-group")
+    public void consumeNoDriver(RideNoDriverEvent event) {
+        log.warn("Received ride.no_driver for ride {}", event.getRideId());
+        rideService.markNoDriverFound(event);
+    }
 }

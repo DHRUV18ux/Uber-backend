@@ -12,5 +12,5 @@ public class NearByDriverResponseDto {
      private String driverId;
      private Double latitude;
      private Double longitude;
-     private Double distanceInkm;
+     private Double distanceInKm;
 }

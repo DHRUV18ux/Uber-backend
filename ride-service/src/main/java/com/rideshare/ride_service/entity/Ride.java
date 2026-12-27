@@ -6,6 +6,7 @@ import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
@@ -37,12 +38,15 @@ public class Ride {
      @Enumerated(EnumType.STRING)
      @Column(nullable = false)
      private RideStatus status;
-     private Double estimatedFare;
-     private Double actualFare;
+     private BigDecimal estimatedFare;
+     private BigDecimal actualFare;
      @CreationTimestamp
      private LocalDateTime createdAt;
      @UpdateTimestamp
      private LocalDateTime updatedAt;
      private LocalDateTime startedAt;
      private LocalDateTime completedAt;
+    private String startOtp;
+    @Version
+    private Long version;
 }

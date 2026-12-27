@@ -4,6 +4,7 @@ import com.rideshare.ride_service.enums.RideStatus;
 import jakarta.validation.constraints.NotBlank;
 import lombok.*;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @NoArgsConstructor
@@ -25,9 +26,10 @@ public class RideResponseDto {
     private String dropAddress;
 
     private RideStatus status;
+    private String startOtp;
 
-    private Double estimatedFare;
-    private Double actualFare;
+    private BigDecimal estimatedFare;
+    private BigDecimal actualFare;
 
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

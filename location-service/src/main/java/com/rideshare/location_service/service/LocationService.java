@@ -11,4 +11,6 @@ public interface LocationService {
       void updateDriverLocation(DriverLocationRequestDto driverLocationRequestDto);
       List<NearByDriverResponseDto>findNearByDrivers(Double latitude,Double longitude,Double radius);
       void removeDriver(String driverId);
+      boolean reserveDriver(String driverId, String rideId);
+      void releaseDriver(String driverId);
 }

@@ -18,20 +18,20 @@ import java.util.concurrent.TimeUnit;
 @Slf4j
 public class OutBoxPublisher {
     private final OutBoxRepository outboxRepository;
-    private final KafkaTemplate<String, RideRequestEvent>kafkaTemplate;
+    private final KafkaTemplate<String, String >kafkaTemplate;
     private final ObjectMapper objectMapper;
     private final RideRepository rideRepository;
 
     @Scheduled(fixedDelay = 1000)
     @Transactional
     public void publish() {
-        for (OutBoxEvent e : outboxRepository.findTop10ByPublishedFalseOrderByCreatedAtAsc()) {
+        for (OutBoxEvent e : outboxRepository.findUnpublishedBatchForUpdate()) {
             try {
-                RideRequestEvent event=objectMapper.readValue(e.getPayload(), RideRequestEvent.class);
-                kafkaTemplate.send(e.getTopic(), e.getAggregateId(), event)
+                kafkaTemplate.send(e.getTopic(), e.getAggregateId(), e.getPayload())
                         .get(5, TimeUnit.SECONDS);
-                // wait for the broker ack
-                rideRepository.updateStatus(e.getAggregateId(), RideStatus.REQUESTED, RideStatus.MATCHING);
+                if ("ride.requested".equals(e.getTopic())) {
+                    rideRepository.updateStatus(e.getAggregateId(), RideStatus.REQUESTED, RideStatus.MATCHING);
+                }
                 e.setPublished(true);
                 e.setPublishedAt(LocalDateTime.now());
             } catch (Exception ex) {

@@ -29,4 +29,26 @@ public class KafkaConfig {
                 .replicas(1)
                 .build();
     }
+
+    @Bean
+    public NewTopic rideNoDriverTopic(){
+        return TopicBuilder.name("ride.no_driver")
+                .partitions(3)
+                .replicas(1)
+                .build();
+    }
+    @Bean
+    public NewTopic rideCompletedTopic(){
+        return TopicBuilder.name("ride.completed")
+                .partitions(3)
+                .replicas(1)
+                .build();
+    }
+    @Bean
+    public NewTopic rideCancelledTopic(){
+        return TopicBuilder.name("ride.cancelled")
+                .partitions(3)
+                .replicas(1)
+                .build();
+    }
 }

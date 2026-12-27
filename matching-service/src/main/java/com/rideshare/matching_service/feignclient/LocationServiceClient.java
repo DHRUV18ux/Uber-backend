@@ -2,8 +2,7 @@ package com.rideshare.matching_service.feignclient;
 
 import com.rideshare.matching_service.dto.NearByDriverResponseDto;
 import org.springframework.cloud.openfeign.FeignClient;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
@@ -15,4 +14,10 @@ public interface LocationServiceClient {
             @RequestParam Double latitude,
             @RequestParam Double longitude,
             @RequestParam(defaultValue = "5.0") Double radius);
+
+    @PostMapping("/api/v1/locations/drivers/{driverId}/reserve")
+    boolean reserveDriver(@PathVariable String driverId, @RequestParam String rideId);
+
+    @DeleteMapping("/api/v1/locations/drivers/{driverId}/reserve")
+    void releaseDriver(@PathVariable String driverId);
 }

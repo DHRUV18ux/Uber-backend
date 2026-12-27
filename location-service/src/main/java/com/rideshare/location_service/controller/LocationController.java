@@ -3,6 +3,8 @@ package com.rideshare.location_service.controller;
 import com.rideshare.location_service.dto.request.DriverLocationRequestDto;
 import com.rideshare.location_service.dto.response.NearByDriverResponseDto;
 import com.rideshare.location_service.service.LocationService;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -23,7 +25,7 @@ public class LocationController {
 
     //driver phone call this every 3 sec
     @PostMapping("/drivers/update")
-    public ResponseEntity<String> upDateDriverLocation(@RequestBody DriverLocationRequestDto driverLocationRequestDto){
+    public ResponseEntity<String> upDateDriverLocation( @Valid @RequestBody DriverLocationRequestDto driverLocationRequestDto){
           locationService.updateDriverLocation(driverLocationRequestDto);
           return  new ResponseEntity<>("Driver location got updated",HttpStatus.OK);
     }
@@ -34,6 +36,19 @@ public class LocationController {
     getNearByDrivers(@RequestParam Double latitude, @RequestParam Double longitude,
                      @RequestParam(defaultValue = "5.0") Double radius){
         return new ResponseEntity<>(locationService.findNearByDrivers(latitude, longitude,radius),HttpStatus.OK);
+    }
+
+    @PostMapping("/drivers/{driverId}/reserve")
+    public ResponseEntity<Boolean> reserveDriver(
+            @PathVariable @NotBlank String driverId,
+            @RequestParam @NotBlank String rideId) {
+        return ResponseEntity.ok(locationService.reserveDriver(driverId, rideId));
+    }
+
+    @DeleteMapping("/drivers/{driverId}/release")
+    public ResponseEntity<Void> releaseDriver(@PathVariable @NotBlank String driverId) {
+        locationService.releaseDriver(driverId);
+        return ResponseEntity.noContent().build();
     }
 
     //called when driver got offline

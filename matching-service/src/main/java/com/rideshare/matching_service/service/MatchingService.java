@@ -2,6 +2,7 @@ package com.rideshare.matching_service.service;
 
 import com.rideshare.matching_service.dto.NearByDriverResponseDto;
 import com.rideshare.matching_service.event.RideMatchedEvent;
+import com.rideshare.matching_service.event.RideNoDriverEvent;
 import com.rideshare.matching_service.event.RideRequestedEvent;
 import com.rideshare.matching_service.feignclient.LocationServiceClient;
 import lombok.RequiredArgsConstructor;
@@ -10,7 +11,7 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
-import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 
 @Service
 @Slf4j
@@ -19,72 +20,64 @@ public class MatchingService {
 
     private final LocationServiceClient locationServiceClient;
     private static final String RIDE_MATCHED_TOPIC="ride.matched";
-    private static final Double DEFAULT_SEARCH_RADIUS_KM=5.0;
-    private final KafkaTemplate<String, RideMatchedEvent> kafkaTemplate;
+    private static final List<Double> SEARCH_RADII_KM = List.of(3.0, 5.0, 10.0);
+    private static final String RIDE_NO_DRIVER_TOPIC = "ride.no_driver";
+    private final KafkaTemplate<String, Object> kafkaTemplate;
 
 
     //main method called when the RideRequested event is consumed from the kafka
     //1 ask the location service the nearByDrivers
     //2 score each driver and pick the best one
     public void matchDriverForRide(RideRequestedEvent event){
-        List<NearByDriverResponseDto> nearByDrivers=locationServiceClient.getNearByDrivers(
-                event.getPickupLatitude(),
-                event.getPickupLongitude(),
-                DEFAULT_SEARCH_RADIUS_KM
-        );
-        if(nearByDrivers.isEmpty()){
-            log.warn("No drivers found near ride ");
-            return ;
+      NearByDriverResponseDto assignedDriver=findAndReserveDriver(event);
+        if (assignedDriver == null) {
+            log.warn("No available drivers found for ride {} up to 10 km", event.getRideId());
+            RideNoDriverEvent noDriverEvent = RideNoDriverEvent.builder()
+                    .rideId(event.getRideId())
+                    .riderId(event.getRiderId())
+                    .reason("NO_AVAILABLE_DRIVERS_WITHIN_10KM")
+                    .build();
+            publishSync(RIDE_NO_DRIVER_TOPIC, event.getRideId(), noDriverEvent);
+            return;
         }
-        Optional<NearByDriverResponseDto>bestDriver=findBestDriver(nearByDrivers);
-        if(bestDriver.isEmpty()){
-            log.warn("could not find the suitable driver for the ride ");
-            return ;
-        }
-
-        NearByDriverResponseDto assignedDriver=bestDriver.get();
-        RideMatchedEvent matchedEvent=RideMatchedEvent.builder()
+        RideMatchedEvent matchedEvent = RideMatchedEvent.builder()
                 .rideId(event.getRideId())
                 .riderId(event.getRiderId())
                 .driverId(assignedDriver.getDriverId())
                 .driverLatitude(assignedDriver.getLatitude())
                 .driverLongitude(assignedDriver.getLongitude())
-                .distanceToPickupKm(assignedDriver.getDistanceInkm())
+                .distanceToPickupKm(assignedDriver.getDistanceInKm())
                 .build();
-      try {
-          kafkaTemplate.send(RIDE_MATCHED_TOPIC, event.getRideId(), matchedEvent);
-      }
-        catch (Exception e) {
-            throw new IllegalStateException("Failed to publish ride.matched for ride " + event.getRideId(), e);
+        try{
+            publishSync(RIDE_MATCHED_TOPIC,event.getRideId(),matchedEvent);
+            log.info("Matched ride {} with driver {}", event.getRideId(), assignedDriver.getDriverId());
         }
-        log.info("RideMatchedEvent published");
+        catch(Exception e){
+            locationServiceClient.releaseDriver(assignedDriver.getDriverId());
+            throw e;
+        }
     }
 
+    private NearByDriverResponseDto findAndReserveDriver(RideRequestedEvent event){
+         for(Double radius:SEARCH_RADII_KM){
+             List<NearByDriverResponseDto>candidates=locationServiceClient.getNearByDrivers(event.getPickupLatitude(),
+                     event.getPickupLongitude(),radius);
+             for(NearByDriverResponseDto candidate:candidates){
+                 if(locationServiceClient.reserveDriver(candidate.getDriverId(),event.getRideId())==true){
+                     return candidate;
+                 }
+             }
+         }
+         return null;
+    }
 
-
-    private Optional<NearByDriverResponseDto> findBestDriver(List<NearByDriverResponseDto> drivers) {
-
-        double distanceWeight = 0.7;
-        double ratingWeight = 0.3;
-
-        NearByDriverResponseDto bestDriver = null;
-        double bestScore = Double.NEGATIVE_INFINITY;
-
-        for (NearByDriverResponseDto driver : drivers) {
-            double rating = 4.0 + Math.random();
-            double distanceScore = 1.0 - (driver.getDistanceInkm() / DEFAULT_SEARCH_RADIUS_KM); // 1 = at pickup, 0 = at edge
-            double ratingScore = rating / 5.0;                                                  // 0 to 1
-
-            double score = distanceScore * distanceWeight + ratingScore * ratingWeight;
-
-
-            if (score > bestScore) {
-                bestScore = score;
-                bestDriver = driver;
-            }
+    private void publishSync(String topic,String key,Object payload){
+        try{
+            kafkaTemplate.send(topic,key,payload).get(5, TimeUnit.SECONDS);
         }
-
-        return Optional.ofNullable(bestDriver);
+        catch (Exception e){
+            throw new IllegalStateException("Failed to publish to " + topic + " for key " + key, e);
+        }
     }
 
 }
