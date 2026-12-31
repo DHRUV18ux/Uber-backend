@@ -22,9 +22,10 @@ public class RideController {
 
      //Rider request a new ride
      @PostMapping("/request")
-     public ResponseEntity<RideResponseDto>request(@Valid @RequestBody RideRequest rideRequest){
-         log.info("Ride request received from  rider : {} ",rideRequest.getRiderId());
-         return new ResponseEntity<>(rideService.requestRide(rideRequest), HttpStatus.CREATED);
+     public ResponseEntity<RideResponseDto> request(
+             @Valid @RequestBody RideRequest rideRequest,
+             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
+         return new ResponseEntity<>(rideService.requestRide(rideRequest, idempotencyKey), HttpStatus.CREATED);
      }
      @GetMapping("/{rideId}")
      public ResponseEntity<RideResponseDto>getRideById(@PathVariable String rideId){

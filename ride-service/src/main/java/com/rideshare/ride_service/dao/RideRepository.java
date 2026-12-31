@@ -8,16 +8,14 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface RideRepository extends JpaRepository<Ride,String> {
-    @Modifying
-    @Query("update Ride r set r.status = :to where r.id = :id and r.status = :from")
-    int updateStatus(@Param("id") String id,
-                     @Param("from") RideStatus from,
-                     @Param("to") RideStatus to);
-
     List<Ride> findByRiderIdOrderByCreatedAtDesc(String riderId);
+    Optional<Ride> findByRiderIdAndIdempotencyKey(String riderId, String idempotencyKey);
+    List<Ride> findTop50ByStatusAndCreatedAtBefore(RideStatus status, LocalDateTime cutoff);
 }

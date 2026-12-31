@@ -10,7 +10,15 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "rides")
+@Table(name = "rides",
+indexes = {
+@Index(name = "idx_rides_rider_created", columnList = "riderId, createdAt"),
+@Index(name = "idx_rides_status_created", columnList = "status, createdAt")
+        },
+uniqueConstraints = @UniqueConstraint(
+        name = "uk_ride_idempotency",
+        columnNames = {"rider_id", "idempotency_key"}
+))
 @AllArgsConstructor
 @NoArgsConstructor
 @Setter
@@ -49,4 +57,7 @@ public class Ride {
     private String startOtp;
     @Version
     private Long version;
+
+    @Column(name = "idempotency_key", length = 64)
+    private String idempotencyKey;
 }

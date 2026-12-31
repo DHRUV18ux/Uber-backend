@@ -7,7 +7,8 @@ import org.hibernate.annotations.CreationTimestamp;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "outbox_events")
+@Table(name = "outbox_events",
+        indexes = @Index(name = "idx_outbox_pending", columnList = "published, failed, created_at"))
 @Getter
 @Setter
 @NoArgsConstructor
@@ -17,6 +18,7 @@ public class OutBoxEvent {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private String id;
+
     @Column(nullable = false)
     private String aggregateId;   // rideId, used as the Kafka key
     @Column(nullable = false)
@@ -29,4 +31,11 @@ public class OutBoxEvent {
     private LocalDateTime createdAt;
     @Column(name = "published_at")
     private LocalDateTime publishedAt;
+
+
+    @Column(nullable = false)
+    private boolean failed;
+
+    @Column(nullable = false)
+    private int retryCount;
 }
