@@ -2,6 +2,7 @@ package com.rideshare.location_service.controller;
 
 import com.rideshare.location_service.dto.request.DriverLocationRequestDto;
 import com.rideshare.location_service.dto.response.NearByDriverResponseDto;
+import com.rideshare.location_service.dto.response.ReservationResponseDto;
 import com.rideshare.location_service.service.LocationService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -45,9 +46,14 @@ public class LocationController {
         return ResponseEntity.ok(locationService.reserveDriver(driverId, rideId));
     }
 
+    @GetMapping("/rides/{rideId}/reservation")
+    public ResponseEntity<ReservationResponseDto> getReservation(@PathVariable @NotBlank String rideId) {
+        return ResponseEntity.ok(locationService.findReservedDriver(rideId));
+    }
+
     @DeleteMapping("/drivers/{driverId}/release")
-    public ResponseEntity<Void> releaseDriver(@PathVariable @NotBlank String driverId) {
-        locationService.releaseDriver(driverId);
+    public ResponseEntity<Void> releaseDriver(@PathVariable @NotBlank String rideId) {
+        locationService.releaseDriver(rideId);
         return ResponseEntity.noContent().build();
     }
 

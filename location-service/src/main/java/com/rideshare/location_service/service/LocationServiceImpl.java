@@ -2,11 +2,15 @@ package com.rideshare.location_service.service;
 
 import com.rideshare.location_service.dto.request.DriverLocationRequestDto;
 import com.rideshare.location_service.dto.response.NearByDriverResponseDto;
+import com.rideshare.location_service.dto.response.ReservationResponseDto;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.geo.*;
 import org.springframework.data.redis.connection.RedisGeoCommands;
+import org.springframework.data.redis.connection.RedisScriptingCommands;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Service;
 
 
@@ -25,7 +29,33 @@ public class LocationServiceImpl implements LocationService{
      private static final String HEARTBEAT_PREFIX="driver:heartbeat:";
      private static final String LOCK_PREFIX="driver:lock:";
      private static final Duration HEARTBEAT_TTL=Duration.ofSeconds(30);
-     private static final Duration LOCK_TTL=Duration.ofMinutes(5);
+     private static final Duration LOCK_TTL=Duration.ofHours(12);
+    private static final String RIDE_PREFIX = "ride:driver:";
+
+   //Redis Luas scripts
+    private static final RedisScript<Long>RESERVE=new DefaultRedisScript<>("""
+            local held = redis.call('GET',KEYS[2])
+                    if held then 
+                     if held==ARGV[2] then return 1 else return 0 end
+                     end
+                     if redis.call('SET',KEYS[1],ARGV[1],'NX','PX',ARGV[3]) then 
+                       redis.call('SET',KEYS[2],ARGV[2],'PX',ARGV[3])
+                       return 1
+                       end
+                       return 0
+                    """,Long.class);
+
+
+    private static final RedisScript<Long>RELEASE=new DefaultRedisScript<>("""
+            local driver=redis.call('GET',KEYS[1])
+            if not driver then return 0 end
+            local lock=ARGV[2] .. driver
+            if redis.call('GET',lock)==ARGV[1] then 
+            redis.call('DEL',lock)
+            end
+            redis.call('DEL', KEYS[1])
+                        return 1
+                        """, Long.class);
 
 
      //update drivers locations in redis , called every 3 sec by drivers phone,
@@ -52,6 +82,7 @@ public class LocationServiceImpl implements LocationService{
                 new Point(longitude, latitude),
                 new Distance(radius, Metrics.KILOMETERS)
         );
+
         GeoResults<RedisGeoCommands.GeoLocation<String>> result =
                 redisTemplate.opsForGeo().radius(
                         DRIVERS_GEO_KEY,
@@ -62,6 +93,7 @@ public class LocationServiceImpl implements LocationService{
                                 .sortAscending()
                                 .limit(15)
                 );
+
         List<NearByDriverResponseDto> nearByDrivers = new ArrayList<>();
         if (result == null) {
             return nearByDrivers;
@@ -97,18 +129,32 @@ public class LocationServiceImpl implements LocationService{
     log.info("Removing driver:{}",driverId);
     redisTemplate.opsForGeo().remove(DRIVERS_GEO_KEY,driverId);
     redisTemplate.delete(HEARTBEAT_PREFIX + driverId);
-    redisTemplate.delete(LOCK_PREFIX + driverId);
+    // we will not delete the lock here cuz going offline mid-trip must not unlock an active ride
     }
 
     @Override
     public boolean reserveDriver(String driverId, String rideId) {
-        Boolean acquired = redisTemplate.opsForValue()
-                .setIfAbsent(LOCK_PREFIX + driverId, rideId, LOCK_TTL);
-        return Boolean.TRUE.equals(acquired);
+      Long ok=redisTemplate.execute(
+              RESERVE,
+              List.of(LOCK_PREFIX+driverId,RIDE_PREFIX+rideId),
+              rideId,driverId,String.valueOf(LOCK_TTL.toMillis()));
+        return Long.valueOf(1L).equals(ok);
     }
 
     @Override
-    public void releaseDriver(String driverId) {
-        redisTemplate.delete(LOCK_PREFIX + driverId);
+    public void releaseDriver(String rideId) {
+        Long released = redisTemplate.execute(RELEASE, List.of(RIDE_PREFIX + rideId), rideId, LOCK_PREFIX);
+        log.info("Release script for ride {} returned {}", rideId, released);
+    }
+
+    @Override
+    public ReservationResponseDto findReservedDriver(String rideId) {
+        String driverId = redisTemplate.opsForValue().get(RIDE_PREFIX + rideId);
+        if (driverId == null) {
+            return new ReservationResponseDto(null, null, null);
+        }
+        List<Point> positions = redisTemplate.opsForGeo().position(DRIVERS_GEO_KEY, driverId);
+        Point p = (positions != null && !positions.isEmpty()) ? positions.get(0) : null;
+        return new ReservationResponseDto(driverId, p != null ? p.getY() : null, p != null ? p.getX() : null);
     }
 }

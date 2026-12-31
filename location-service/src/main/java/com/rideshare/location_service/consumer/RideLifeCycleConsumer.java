@@ -6,29 +6,23 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.ObjectMapper;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class RideLifeCycleConsumer {
     private final LocationService locationService;
+    private final ObjectMapper objectMapper;
 
-    @KafkaListener(topics = "ride.completed", groupId = "location-service-group")
-    public void consumerRideCompleted(RideDriverReleaseEvent event){
-        if(event.getDriverId()==null || event.getDriverId().isBlank()){
-            return;
+
+    @KafkaListener(topics = {"ride.completed","ride.cancelled","ride.driver_release"}
+            , groupId = "location-service-group")
+    public void consumerRideCompleted(String payload) {
+        RideDriverReleaseEvent event = objectMapper.readValue(payload, RideDriverReleaseEvent.class);
+        if (event.getRideId() != null && !event.getRideId().isBlank()) {
+            locationService.releaseDriver(event.getRideId());
         }
-        log.info("Ride {} completed. Releasing driver {}", event.getRideId(), event.getDriverId());
-        locationService.releaseDriver(event.getDriverId());
     }
 
-    @KafkaListener(topics = "ride.cancelled", groupId = "location-service-group")
-    public void consumeRideCancelled(RideDriverReleaseEvent event) {
-        if (event.getDriverId() == null || event.getDriverId().isBlank()) {
-            log.debug("Ride {} cancelled before driver assignment. Nothing to release.", event.getRideId());
-            return;
-        }
-        log.info("Ride {} cancelled. Releasing driver {}", event.getRideId(), event.getDriverId());
-        locationService.releaseDriver(event.getDriverId());
-    }
 }
