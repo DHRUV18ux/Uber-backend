@@ -6,6 +6,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.ObjectMapper;
 
 @Service
 @RequiredArgsConstructor
@@ -13,6 +14,7 @@ import org.springframework.stereotype.Service;
 public class RideEventConsumer {
 
     private final MatchingService matchingService;
+    private final ObjectMapper objectMapper;
 
     //RideEventConsumer will consume the ride.requested events from the kafka and
     // it will call the matching service
@@ -22,14 +24,9 @@ public class RideEventConsumer {
             topics = "ride.requested",
             groupId = "matching-service-group"
     )
-    public void consume(RideRequestedEvent event) {
-        try {
-            log.info("Received ride.requested for ride {}", event.getRideId());
-            matchingService.matchDriverForRide(event);
-        } catch (Exception e) {
-            log.error("Error processing ride request: {} - {}",
-                    event.getRideId(), e.getMessage());
-
-        }
+    public void consume(String payload) {
+        RideRequestedEvent event = objectMapper.readValue(payload, RideRequestedEvent.class);
+        log.info("Received ride.requested for ride {}", event.getRideId());
+        matchingService.matchDriverForRide(event);
     }
 }

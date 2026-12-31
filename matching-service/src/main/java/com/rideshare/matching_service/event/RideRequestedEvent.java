@@ -7,12 +7,16 @@ package com.rideshare.matching_service.event;
 
 import lombok.*;
 
+import java.time.Instant;
+
 @NoArgsConstructor
 @AllArgsConstructor
 @Setter
 @Getter
 @Builder
 public class RideRequestedEvent {
+    private String eventId;
+    private Instant occurredAt;
     private String rideId;
     private String riderId;
 

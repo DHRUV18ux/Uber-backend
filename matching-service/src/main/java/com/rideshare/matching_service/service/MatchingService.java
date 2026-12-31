@@ -1,6 +1,7 @@
 package com.rideshare.matching_service.service;
 
 import com.rideshare.matching_service.dto.NearByDriverResponseDto;
+import com.rideshare.matching_service.dto.ReservationResponseDto;
 import com.rideshare.matching_service.event.RideMatchedEvent;
 import com.rideshare.matching_service.event.RideNoDriverEvent;
 import com.rideshare.matching_service.event.RideRequestedEvent;
@@ -11,6 +12,7 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 @Service
@@ -33,6 +35,7 @@ public class MatchingService {
         if (assignedDriver == null) {
             log.warn("No available drivers found for ride {} up to 10 km", event.getRideId());
             RideNoDriverEvent noDriverEvent = RideNoDriverEvent.builder()
+                    .eventId(UUID.randomUUID().toString())
                     .rideId(event.getRideId())
                     .riderId(event.getRiderId())
                     .reason("NO_AVAILABLE_DRIVERS_WITHIN_10KM")
@@ -41,6 +44,7 @@ public class MatchingService {
             return;
         }
         RideMatchedEvent matchedEvent = RideMatchedEvent.builder()
+                .eventId(UUID.randomUUID().toString())
                 .rideId(event.getRideId())
                 .riderId(event.getRiderId())
                 .driverId(assignedDriver.getDriverId())
@@ -48,17 +52,23 @@ public class MatchingService {
                 .driverLongitude(assignedDriver.getLongitude())
                 .distanceToPickupKm(assignedDriver.getDistanceInKm())
                 .build();
-        try{
-            publishSync(RIDE_MATCHED_TOPIC,event.getRideId(),matchedEvent);
-            log.info("Matched ride {} with driver {}", event.getRideId(), assignedDriver.getDriverId());
-        }
-        catch(Exception e){
-            locationServiceClient.releaseDriver(assignedDriver.getDriverId());
-            throw e;
-        }
+        publishSync(RIDE_MATCHED_TOPIC, event.getRideId(), matchedEvent);
+        log.info("Matched ride {} with driver {}", event.getRideId(), assignedDriver.getDriverId());
     }
 
     private NearByDriverResponseDto findAndReserveDriver(RideRequestedEvent event){
+
+        ReservationResponseDto held = locationServiceClient.getReservation(event.getRideId());
+        if (held != null && held.getDriverId() != null) {
+            return NearByDriverResponseDto.builder()
+                    .driverId(held.getDriverId())
+                    .latitude(held.getLatitude())
+                    .longitude(held.getLongitude())
+                    .distanceInKm(calculateDistanceKm(
+                            event.getPickupLatitude(), event.getPickupLongitude(),
+                            held.getLatitude(), held.getLongitude()))
+                    .build();
+        }
          for(Double radius:SEARCH_RADII_KM){
              List<NearByDriverResponseDto>candidates=locationServiceClient.getNearByDrivers(event.getPickupLatitude(),
                      event.getPickupLongitude(),radius);
@@ -69,6 +79,18 @@ public class MatchingService {
              }
          }
          return null;
+    }
+
+    private Double calculateDistanceKm(Double lat1, Double lon1, Double lat2, Double lon2) {
+        if (lat1 == null || lon1 == null || lat2 == null || lon2 == null) {
+            return null;
+        }
+        double dLat = Math.toRadians(lat2 - lat1);
+        double dLon = Math.toRadians(lon2 - lon1);
+        double a = Math.pow(Math.sin(dLat / 2), 2)
+                + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2))
+                * Math.pow(Math.sin(dLon / 2), 2);
+        return 6371 * 2 * Math.asin(Math.min(1.0, Math.sqrt(a)));
     }
 
     private void publishSync(String topic,String key,Object payload){
